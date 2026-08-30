@@ -13,6 +13,7 @@ Theme.Colors = {
 	Warning = Color3.fromRGB(255, 176, 60),
 	Danger = Color3.fromRGB(235, 92, 88),
 	Rebirth = Color3.fromRGB(176, 108, 245),
+	Shop = Color3.fromRGB(255, 205, 90),
 	Text = Color3.fromRGB(238, 244, 248),
 	TextDim = Color3.fromRGB(150, 164, 176),
 }

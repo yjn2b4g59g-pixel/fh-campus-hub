@@ -20,6 +20,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local Net = require(ReplicatedStorage.Shared.Net)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
+local Passes = require(script.Parent.Passes)
 local QuestService = require(script.Parent.QuestService)
 local Notify = require(script.Parent.Notify)
 
@@ -51,8 +52,11 @@ local function grantOffline(player: Player, profile: DataService.Profile)
 		return
 	end
 
-	local counted = math.min(away, settings.MaxSeconds)
-	local amount = math.floor(profile.LastIncomePerSecond * settings.Efficiency * counted)
+	-- Der "Nachtschicht"-Pass hebt Effizienz und Deckel an.
+	local efficiency, maxSeconds = Passes.offlineSettings(player)
+
+	local counted = math.min(away, maxSeconds)
+	local amount = math.floor(profile.LastIncomePerSecond * efficiency * counted)
 	if amount <= 0 then
 		return
 	end
@@ -63,8 +67,8 @@ local function grantOffline(player: Player, profile: DataService.Profile)
 		Amount = amount,
 		AwaySeconds = away,
 		CountedSeconds = counted,
-		Capped = away > settings.MaxSeconds,
-		CapSeconds = settings.MaxSeconds,
+		Capped = away > maxSeconds,
+		CapSeconds = maxSeconds,
 	})
 end
 

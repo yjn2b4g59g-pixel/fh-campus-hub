@@ -8,6 +8,8 @@
 	nichts, er zeigt nur an was zuletzt kam.
 ]]
 
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -18,11 +20,45 @@ local Theme = require(script.Parent.Theme)
 local Panels = {}
 
 local TABS = {
+	{ Id = "shop", Label = "Shop", Color = Theme.Colors.Shop },
 	{ Id = "daily", Label = "Tagesbonus", Color = Theme.Colors.Warning },
 	{ Id = "quests", Label = "Aufgaben", Color = Theme.Colors.Accent },
 	{ Id = "rebirth", Label = "Rebirth", Color = Theme.Colors.Rebirth },
 	{ Id = "board", Label = "Rangliste", Color = Theme.Colors.PanelLight },
 }
+
+--[[ Preise kommen von Roblox, nicht aus der Config: wer den Preis im
+	Creator Dashboard aendert, soll ihn nicht auch noch im Code pflegen
+	muessen. GetProductInfo ist ein Web-Call, also einmal pro ID abfragen
+	und danach aus dem Cache lesen. Bis die Antwort da ist, steht "..." --
+	das Panel zeichnet sich ohnehin jede Sekunde neu. ]]
+local priceCache: { [number]: string } = {}
+local pricePending: { [number]: boolean } = {}
+
+local function priceText(assetId: number, infoType: Enum.InfoType): string
+	local cached = priceCache[assetId]
+	if cached then
+		return cached
+	end
+
+	if not pricePending[assetId] then
+		pricePending[assetId] = true
+
+		task.spawn(function()
+			local ok, info = pcall(function()
+				return MarketplaceService:GetProductInfo(assetId, infoType)
+			end)
+
+			if ok and info and info.PriceInRobux then
+				priceCache[assetId] = string.format("%d R$", info.PriceInRobux)
+			else
+				priceCache[assetId] = "Preis unbekannt"
+			end
+		end)
+	end
+
+	return "..."
+end
 
 local function listRow(parent: Instance, order: number): Frame
 	local row = Theme.frame({
@@ -120,6 +156,141 @@ function Panels.create(parent: ScreenGui)
 	-- Inhalte
 	--------------------------------------------------------------------
 	local renderers = {}
+
+	renderers.shop = function(state)
+		title.Text = "Shop"
+		subtitle.Text = "Schneller vorankommen"
+
+		local owned = state.Passes or {}
+		local order = 0
+
+		local function section(text: string)
+			order += 1
+			Theme.label({
+				Size = UDim2.new(1, 0, 0, 18),
+				LayoutOrder = order,
+				Font = Theme.Fonts.Bold,
+				TextSize = 13,
+				TextColor3 = Theme.Colors.TextDim,
+				Text = text,
+				Parent = content,
+			})
+		end
+
+		local passes = Config.activeGamePasses()
+		local products = Config.activeProducts()
+
+		if #passes > 0 then
+			section("DAUERHAFT")
+		end
+
+		for _, pass in passes do
+			order += 1
+			local row = listRow(content, order)
+			local isOwned = owned[pass.Key] == true
+
+			Theme.label({
+				Size = UDim2.new(1, -86, 0, 20),
+				Font = Theme.Fonts.Bold,
+				TextSize = 15,
+				TextColor3 = if isOwned then Theme.Colors.Accent else Theme.Colors.Text,
+				Text = pass.Name,
+				Parent = row,
+			})
+
+			Theme.label({
+				Position = UDim2.fromOffset(0, 20),
+				Size = UDim2.new(1, -86, 0, 32),
+				TextSize = 12,
+				TextWrapped = true,
+				TextColor3 = Theme.Colors.TextDim,
+				Text = pass.Description,
+				Parent = row,
+			})
+
+			local button = Theme.button({
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, 0, 0, 8),
+				Size = UDim2.fromOffset(80, 36),
+				TextSize = 13,
+				Text = if isOwned then "Aktiv" else priceText(pass.Id, Enum.InfoType.GamePass),
+				BackgroundColor3 = if isOwned then Theme.Colors.PanelLight else Theme.Colors.Shop,
+				TextColor3 = if isOwned then Theme.Colors.Accent else Color3.fromRGB(30, 24, 10),
+				AutoButtonColor = not isOwned,
+				Parent = row,
+			})
+
+			if not isOwned then
+				local assetId = pass.Id
+				button.Activated:Connect(function()
+					MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, assetId)
+				end)
+			end
+		end
+
+		if #products > 0 then
+			section("EINMALIG")
+		end
+
+		for _, product in products do
+			order += 1
+			local row = listRow(content, order)
+
+			Theme.label({
+				Size = UDim2.new(1, -86, 0, 20),
+				Font = Theme.Fonts.Bold,
+				TextSize = 15,
+				Text = product.Name,
+				Parent = row,
+			})
+
+			-- Bei den Geldpaketen steht der tatsaechliche Betrag dabei: "1
+			-- Stunde Produktion" heisst je nach Fortschritt etwas voellig
+			-- anderes, und das soll vor dem Kauf sichtbar sein.
+			local detail = product.Description
+			if product.SecondsOfIncome then
+				local amount = math.max(product.Minimum or 0, math.floor(state.BaseIncomePerSecond * product.SecondsOfIncome))
+				detail ..= string.format("  ·  aktuell %s", Format.cash(amount))
+			end
+
+			Theme.label({
+				Position = UDim2.fromOffset(0, 20),
+				Size = UDim2.new(1, -86, 0, 32),
+				TextSize = 12,
+				TextWrapped = true,
+				TextColor3 = Theme.Colors.TextDim,
+				Text = detail,
+				Parent = row,
+			})
+
+			local assetId = product.Id
+			local button = Theme.button({
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, 0, 0, 8),
+				Size = UDim2.fromOffset(80, 36),
+				TextSize = 13,
+				Text = priceText(assetId, Enum.InfoType.Product),
+				BackgroundColor3 = Theme.Colors.Shop,
+				TextColor3 = Color3.fromRGB(30, 24, 10),
+				Parent = row,
+			})
+
+			button.Activated:Connect(function()
+				MarketplaceService:PromptProductPurchase(Players.LocalPlayer, assetId)
+			end)
+		end
+
+		order += 1
+		Theme.label({
+			Size = UDim2.new(1, 0, 0, 30),
+			LayoutOrder = order,
+			TextSize = 11,
+			TextWrapped = true,
+			TextColor3 = Theme.Colors.TextDim,
+			Text = "Alles hier ist optional. Ohne Kauf ist nichts gesperrt, es geht nur langsamer.",
+			Parent = content,
+		})
+	end
 
 	renderers.daily = function(state)
 		title.Text = "Tagesbonus"
@@ -376,7 +547,15 @@ function Panels.create(parent: ScreenGui)
 	--------------------------------------------------------------------
 	local badges = {}
 
+	-- Solange keine Asset-ID eingetragen ist, gaebe der Shop-Tab ein leeres
+	-- Fenster her. Dann lieber gar keinen Knopf.
+	local shopConfigured = #Config.activeGamePasses() > 0 or #Config.activeProducts() > 0
+
 	for order, tab in TABS do
+		if tab.Id == "shop" and not shopConfigured then
+			continue
+		end
+
 		local button = Theme.button({
 			Name = tab.Id,
 			Size = UDim2.new(1, 0, 0, 42),
@@ -423,6 +602,7 @@ function Panels.create(parent: ScreenGui)
 		self.State = state
 
 		badges.daily.Visible = state.Daily.Available
+
 
 		local claimable = 0
 		for _, quest in state.Quests do

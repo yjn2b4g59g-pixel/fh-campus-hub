@@ -15,6 +15,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
+local Passes = require(script.Parent.Passes)
 local QuestService = require(script.Parent.QuestService)
 local RetentionService = require(script.Parent.RetentionService)
 local TycoonService = require(script.Parent.TycoonService)
@@ -77,6 +78,7 @@ function StateService.build(player: Player)
 		Session = RetentionService.sessionState(player),
 		Rush = RetentionService.rushState(),
 		Quests = QuestService.list(player),
+		Passes = Passes.list(player),
 		Stats = {
 			OreCollected = profile.Stats.OreCollected,
 			TotalEarned = profile.Stats.TotalEarned,

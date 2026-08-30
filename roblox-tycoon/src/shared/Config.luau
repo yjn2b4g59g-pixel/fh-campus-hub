@@ -23,6 +23,29 @@ export type Buyable = {
 	ValueMultiplier: number?,
 }
 
+export type GamePass = {
+	Key: string,
+	Id: number,
+	Name: string,
+	Description: string,
+	IncomeMultiplier: number?,
+	OfflineEfficiency: number?,
+	OfflineMaxSeconds: number?,
+}
+
+export type Product = {
+	Key: string,
+	Id: number,
+	Name: string,
+	Description: string,
+	-- Geldpaket
+	SecondsOfIncome: number?,
+	Minimum: number?,
+	-- Boost
+	BoostMultiplier: number?,
+	BoostSeconds: number?,
+}
+
 local Config = {}
 
 Config.Currency = {
@@ -185,6 +208,93 @@ Config.Data = {
 	LeaderboardRefreshSeconds = 120,
 }
 
+--[[ Monetarisierung.
+
+	Die Asset-IDs stehen hier auf 0, weil sie erst im Creator Dashboard
+	angelegt werden muessen (Gamepass bzw. Developer Product) -- eine ID
+	laesst sich nicht aus dem Code heraus erfinden. Ein Eintrag mit Id = 0
+	wird ueberall ausgeblendet und beim Serverstart einmal in der Konsole
+	aufgelistet. Sobald die echte ID drinsteht, ist der Eintrag live.
+
+	Grundsatz bei den Betraegen: nichts ist ein fester Geldbetrag. Alles
+	rechnet in "Sekunden Produktion", damit ein Kauf auf Rebirth 12 genauso
+	viel wert ist wie am ersten Tag. Feste Betraege waeren nach zwei Stunden
+	Spielzeit wertlos.
+]]
+Config.Monetization = {
+	Enabled = true,
+
+	-- Dauerhaft, einmal gekauft.
+	GamePasses = ({
+		{
+			Key = "vip",
+			Id = 0,
+			Name = "VIP-Campus",
+			Description = "+50 % Einkommen, dauerhaft",
+			IncomeMultiplier = 1.5,
+		},
+		{
+			Key = "double",
+			Id = 0,
+			Name = "Doppeltes Einkommen",
+			Description = "x2 auf alles, dauerhaft",
+			IncomeMultiplier = 2,
+		},
+		{
+			Key = "offline",
+			Id = 0,
+			Name = "Nachtschicht",
+			Description = "Offline 100 % statt 40 %, Deckel 12 h statt 2 h",
+			OfflineEfficiency = 1.0,
+			OfflineMaxSeconds = 12 * 60 * 60,
+		},
+	} :: { GamePass }),
+
+	-- Verbrauchsprodukte, beliebig oft kaufbar.
+	Products = ({
+		{
+			Key = "cash_s",
+			Id = 0,
+			Name = "Kleines Buendel",
+			Description = "15 Minuten Produktion",
+			SecondsOfIncome = 900,
+			Minimum = 2500,
+		},
+		{
+			Key = "cash_m",
+			Id = 0,
+			Name = "Mittleres Buendel",
+			Description = "1 Stunde Produktion",
+			SecondsOfIncome = 3600,
+			Minimum = 15000,
+		},
+		{
+			Key = "cash_l",
+			Id = 0,
+			Name = "Grosses Buendel",
+			Description = "4 Stunden Produktion",
+			SecondsOfIncome = 4 * 3600,
+			Minimum = 80000,
+		},
+		{
+			Key = "boost_x2",
+			Id = 0,
+			Name = "x2 Boost",
+			Description = "30 Minuten doppeltes Einkommen",
+			BoostMultiplier = 2,
+			BoostSeconds = 30 * 60,
+		},
+		{
+			Key = "boost_x4",
+			Id = 0,
+			Name = "x4 Boost",
+			Description = "15 Minuten vierfaches Einkommen",
+			BoostMultiplier = 4,
+			BoostSeconds = 15 * 60,
+		},
+	} :: { Product }),
+}
+
 -- Kaufpfad als Map, damit Services nicht jedes Mal suchen muessen.
 local byId: { [string]: Buyable } = {}
 for _, buyable in Config.Buyables do
@@ -197,6 +307,46 @@ end
 
 function Config.rebirthCost(currentRebirths: number): number
 	return math.floor(Config.Rebirth.BaseCost * Config.Rebirth.CostScale ^ currentRebirths)
+end
+
+-- Nur Eintraege mit echter Asset-ID. Ueberall dort benutzen, wo etwas
+-- angezeigt oder abgefragt wird, damit unfertige Eintraege nirgends auftauchen.
+function Config.activeGamePasses(): { GamePass }
+	local list: { GamePass } = {}
+	for _, pass in Config.Monetization.GamePasses do
+		if pass.Id > 0 then
+			table.insert(list, pass)
+		end
+	end
+	return list
+end
+
+function Config.activeProducts(): { Product }
+	local list: { Product } = {}
+	for _, product in Config.Monetization.Products do
+		if product.Id > 0 then
+			table.insert(list, product)
+		end
+	end
+	return list
+end
+
+function Config.gamePassByAssetId(assetId: number): GamePass?
+	for _, pass in Config.Monetization.GamePasses do
+		if pass.Id == assetId and assetId > 0 then
+			return pass
+		end
+	end
+	return nil
+end
+
+function Config.productByAssetId(assetId: number): Product?
+	for _, product in Config.Monetization.Products do
+		if product.Id == assetId and assetId > 0 then
+			return product
+		end
+	end
+	return nil
 end
 
 return Config

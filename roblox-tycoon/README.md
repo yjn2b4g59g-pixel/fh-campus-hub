@@ -48,6 +48,9 @@ src/server/     ServerScriptService.Server
   init.server.luau    Startreihenfolge
   DataService         DataStore, Autosave, Session-Lock
   EconomyService      Geld, Multiplikatoren, Boosts, leaderstats
+  Passes              Gamepass-Besitz (eigenes Modul, sonst gäbe es einen
+                      require-Ring zwischen Wirtschaft und Shop)
+  MonetizationService Developer Products, ProcessReceipt
   PlotBuilder         baut ein Grundstück aus Code
   PlotService         legt Grundstücke an und verteilt sie
   TycoonService       Dropper, Band, Kasse, Kauf-Pads, Rebirth
@@ -79,6 +82,7 @@ sich einzeln über `Enabled = false` abschalten.
 | **Rush Hour** | Alle 15 Minuten serverweit 2 Minuten lang ×3 Einkommen, mit Ankündigung im HUD. | `RushHour` |
 | **Tagesaufgaben** | Drei pro Tag, Ziele skalieren am eigenen Einkommen. Der Würfel hängt an UserId + Tag, Serverhopping bringt also keine neuen. | `Quests` |
 | **Rebirth** | Prestige-Schleife, +25 % pro Stufe, Kosten ×6 je Stufe. | `Config.Rebirth` |
+| **Boosts aus dem Shop** | ×2 für 30 Min bzw. ×4 für 15 Min, als Developer Product. | `Config.Monetization` |
 | **Bestenliste** | Globale Rangliste nach Gesamtverdienst (nicht Kontostand, sonst fällt man durch einen Rebirth raus). | `Config.Data` |
 
 Das sind bewusst die üblichen Tycoon-Mechaniken. Zwei davon sind die
@@ -86,6 +90,53 @@ aggressiven: der Offline-Deckel und die Session-Boni, die beim Verlassen
 verfallen — beide bestrafen Pausen, statt Anwesenheit zu belohnen. Wenn das
 Spiel entspannter werden soll, sind das die zwei Stellen:
 `Offline.MaxSeconds` hochsetzen und `Playtime.Enabled` auf `false`.
+
+## Robux: schneller vorankommen
+
+Eingebaut ist beides — Gamepasses (dauerhaft) und Developer Products
+(Verbrauch). **Die Asset-IDs stehen in `Config.Monetization` auf `0` und
+müssen von Hand eingetragen werden**: eine ID entsteht erst, wenn man den
+Gamepass bzw. das Produkt im Creator Dashboard anlegt, aus dem Code heraus
+lässt sie sich nicht erfinden. Ein Eintrag mit `Id = 0` wird überall
+ausgeblendet, und der Server listet beim Start einmal auf, was noch fehlt.
+Solange gar nichts eingetragen ist, erscheint der Shop-Knopf nicht.
+
+| Gamepass | Wirkung |
+|---|---|
+| VIP-Campus | +50 % Einkommen, dauerhaft |
+| Doppeltes Einkommen | ×2 auf alles, dauerhaft |
+| Nachtschicht | Offline 100 % statt 40 %, Deckel 12 h statt 2 h |
+
+| Produkt | Wirkung |
+|---|---|
+| Kleines / Mittleres / Großes Bündel | 15 Min / 1 Std / 4 Std Produktion |
+| x2 Boost | 30 Minuten ×2 |
+| x4 Boost | 15 Minuten ×4 |
+
+Zwei Entscheidungen dahinter:
+
+**Kein Paket ist ein fester Geldbetrag.** Alles rechnet in „Sekunden
+Produktion" und skaliert am eigenen Einkommen. Ein fester Betrag wäre nach
+zwei Stunden Spielzeit wertlos, und genau daran scheitern viele Tycoons —
+der Shop verkauft dann Beträge, die niemand mehr braucht. Im Shop steht
+deshalb neben jedem Paket, was es *gerade jetzt* einbringt.
+
+**Nichts ist hinter Robux gesperrt.** Alle Käufe beschleunigen, keiner
+schaltet Inhalt frei. Der letzte Satz im Shop sagt das auch so.
+
+Die Kaufabwicklung (`MonetizationService`) ist der Teil, an dem man Geld
+kaputtmachen kann, deshalb explizit: Roblox stellt einen Kauf so lange
+erneut zu, bis er mit `PurchaseGranted` bestätigt wird. Wer zu früh
+bestätigt, verschenkt den Kauf; wer doppelt gutschreibt, verschenkt
+Währung. `ProcessReceipt` merkt sich deshalb jede `PurchaseId` im Spielstand,
+schreibt gut, speichert sofort — und bestätigt erst danach. Bricht der
+Server dazwischen ab, kommt der Kauf beim nächsten Versuch an. Unbekannte
+Produkt-IDs werden nie bestätigt, sonst hätte jemand bezahlt und nichts
+bekommen.
+
+Preise holt der Client über `GetProductInfo` direkt von Roblox, nicht aus
+der Config — wer den Preis im Dashboard ändert, soll ihn nicht auch noch im
+Code pflegen müssen.
 
 ## Balance ändern
 
@@ -101,6 +152,9 @@ kurz abflacht.
 
 ## Bekannte Grenzen
 
+* Die Asset-IDs für Gamepasses und Produkte fehlen (siehe oben). Der Code
+  dafür ist vollständig, aber ungetestet, bis echte IDs eingetragen sind —
+  `ProcessReceipt` lässt sich ohne veröffentlichtes Produkt nicht auslösen.
 * Sechs Grundstücke pro Server. Wer beitritt, wenn alle belegt sind, wird mit
   Hinweis auf einen anderen Server gekickt.
 * Der Session-Lock im `DataService` ist weich: eine fremde Session gilt nach

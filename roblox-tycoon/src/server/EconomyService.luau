@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local DataService = require(script.Parent.DataService)
+local Passes = require(script.Parent.Passes)
 
 export type Boost = {
 	Label: string,
@@ -130,6 +131,15 @@ function EconomyService.collectorMultiplier(player: Player): number
 	return multiplier
 end
 
+-- Dauerhafter Anteil: Rebirths, Kassen-Upgrades und gekaufte Gamepasses.
+-- Absichtlich eine Funktion, damit Einkommen und Auszahlung nie
+-- auseinanderlaufen koennen.
+function EconomyService.permanentMultiplier(player: Player): number
+	return EconomyService.rebirthMultiplier(player)
+		* EconomyService.collectorMultiplier(player)
+		* Passes.incomeMultiplier(player)
+end
+
 function EconomyService.boostMultiplier(player: Player): number
 	local multiplier = 1
 	for _, boost in EconomyService.getBoosts(player) do
@@ -140,9 +150,7 @@ end
 
 -- Gesamtfaktor auf jedes eingesammelte Erz.
 function EconomyService.totalMultiplier(player: Player): number
-	return EconomyService.rebirthMultiplier(player)
-		* EconomyService.collectorMultiplier(player)
-		* EconomyService.boostMultiplier(player)
+	return EconomyService.permanentMultiplier(player) * EconomyService.boostMultiplier(player)
 end
 
 -- Theoretischer Ertrag pro Sekunde. Basis fuer alle Belohnungen, die in
@@ -164,7 +172,7 @@ function EconomyService.incomePerSecond(player: Player, includeBoosts: boolean?)
 		end
 	end
 
-	local multiplier = EconomyService.rebirthMultiplier(player) * EconomyService.collectorMultiplier(player)
+	local multiplier = EconomyService.permanentMultiplier(player)
 	if includeBoosts then
 		multiplier *= EconomyService.boostMultiplier(player)
 	end

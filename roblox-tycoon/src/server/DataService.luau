@@ -32,6 +32,9 @@ export type Profile = {
 		RolledAt: number,
 		List: { any },
 	},
+	-- PurchaseId -> Zeitstempel. Verhindert, dass eine wiederholte
+	-- Zustellung von Roblox ein Produkt zweimal gutschreibt.
+	Receipts: { [string]: number },
 	LastSeen: number,
 	LastIncomePerSecond: number,
 	-- Session-Lock, nicht Teil des Spielstands
@@ -63,6 +66,7 @@ local function defaultProfile(): Profile
 		Stats = { OreCollected = 0, TotalEarned = 0, Playtime = 0, Rebirths = 0 },
 		Daily = { Streak = 0, LastClaim = 0 },
 		Quests = { RolledAt = 0, List = {} },
+		Receipts = {},
 		LastSeen = 0,
 		LastIncomePerSecond = 0,
 	}
@@ -102,6 +106,12 @@ local function retry<T>(label: string, fn: () -> T): (boolean, T?)
 	end
 
 	return false, nil
+end
+
+-- Ob ueberhaupt gespeichert werden kann. MonetizationService darf einen Kauf
+-- im Studio ohne API-Zugriff nicht ewig als "noch nicht verarbeitet" melden.
+function DataService.persistenceAvailable(): boolean
+	return not STUDIO_NO_ACCESS
 end
 
 function DataService.onLoaded(callback: (Player, Profile) -> ())

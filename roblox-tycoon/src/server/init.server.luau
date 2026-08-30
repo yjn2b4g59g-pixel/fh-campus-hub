@@ -14,6 +14,8 @@ local Net = require(ReplicatedStorage.Shared.Net)
 
 local DataService = require(script.DataService)
 local EconomyService = require(script.EconomyService)
+local Passes = require(script.Passes)
+local MonetizationService = require(script.MonetizationService)
 local PlotService = require(script.PlotService)
 local QuestService = require(script.QuestService)
 local TycoonService = require(script.TycoonService)
@@ -26,6 +28,8 @@ Workspace.FallenPartsDestroyHeight = -100
 Net.init()
 
 DataService.start()
+Passes.start()
+MonetizationService.start()
 EconomyService.start()
 PlotService.start()
 QuestService.start()
